@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>标签服务 - 流程编排版 (Advanced Demo v3.2)</title>
+    <!-- Vue 3 -->
+    <script src="https://cdn.jsdmirror.com/npm/vue@3.3.4/dist/vue.global.js"></script>
+    <!-- Element Plus -->
+    <link rel="stylesheet" href="https://cdn.jsdmirror.com/npm/element-plus@2.3.9/dist/index.css" />
+    <script src="https://cdn.jsdmirror.com/npm/element-plus@2.3.9/dist/index.full.js"></script>
+    <!-- Icons -->
+    <script src="https://cdn.jsdmirror.com/npm/@element-plus/icons-vue@2.1.0/dist/index.iife.min.js"></script>
+
+    <style>
+        body { font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', sans-serif; margin: 0; padding: 0; background-color: #f0f2f5; color: #303133; }
+        .container { max-width: 1600px; margin: 0 auto; padding: 20px; }
+        .header { background: #fff; padding: 20px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+        .header h1 { margin: 0; color: #409EFF; font-size: 22px; }
+
+        /* Flow Editor Styles */
+        .flow-container { padding: 10px; background: #fff; border-radius: 4px; min-height: 400px; }
+        .node-wrapper { margin-bottom: 10px; position: relative; }
+        
+        .node-card { border: 1px solid #dcdfe6; border-radius: 4px; background: #fff; transition: all 0.3s; position: relative; }
+        .node-card:hover { box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1); border-color: #c0c4cc; }
+        
+        .node-header { padding: 8px 12px; background: #f5f7fa; border-bottom: 1px solid #ebeef5; display: flex; justify-content: space-between; align-items: center; border-radius: 4px 4px 0 0; }
+        .node-title { font-weight: bold; font-size: 13px; display: flex; align-items: center; gap: 5px; }
+        .node-body { padding: 10px; }
+
+        /* Parallel Node */
+        .parallel-container { display: flex; gap: 10px; overflow-x: auto; padding: 10px; background: #f0f9eb; border: 1px dashed #67c23a; border-radius: 4px; }
+        .parallel-branch { flex: 1; min-width: 250px; background: rgba(255,255,255,0.8); border-radius: 4px; padding: 5px; }
+
+        /* Branch/Switch Node */
+        .branch-container { padding: 10px; background: #fdf6ec; border: 1px dashed #e6a23c; border-radius: 4px; }
+        .case-block { margin-bottom: 10px; border: 1px solid #faecd8; background: #fff; border-radius: 4px; }
+        .case-header { padding: 5px 10px; background: #fdf6ec; border-bottom: 1px solid #faecd8; font-size: 12px; color: #e6a23c; display: flex; justify-content: space-between; }
+        .case-body { padding: 8px; }
+
+        /* Logs */
+        .log-entry { font-family: monospace; font-size: 12px; margin-bottom: 4px; padding: 4px; border-bottom: 1px solid #eee; }
+        .log-time { color: #909399; margin-right: 8px; }
+        .log-info { color: #409EFF; }
+        .log-success { color: #67C23A; }
+        .log-warn { color: #E6A23C; }
+        .log-error { color: #F56C6C; }
+
+        .variable-tag { font-family: monospace; background: #f4f4f5; color: #909399; padding: 0 4px; border-radius: 2px; }
+        .mr-1 { margin-right: 5px; }
+
+        .tag-preview {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-right: 5px;
+            border: 1px solid transparent;
+            min-width: 50px;
+            justify-content: center;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>🏷️ 标签服务编排引擎 (Advanced Flow Demo v3.2)</h1>
+            <div>
+                <el-button type="success" @click="openSimulator"><el-icon><video-play /></el-icon> 去模拟执行</el-button>
+            </div>
+        </div>
+
+        <div class="container">
+            <el-tabs v-model="activeTab" type="border-card">
+                
+                <!-- 1. 基础因子 (Capabilities) -->
+                <el-tab-pane name="factors" label="1. 基础能力/因子 (Capabilities)">
+                    <el-alert title="定义系统可用的原子能力，包括RPC调用、DB查询、工具方法等。Factor的返回类型 (returnType) 决定了它处理的是批量数据还是单个数据。" type="info" :closable="false" show-icon style="margin-bottom: 15px;"></el-alert>
+                    
+                    <el-table :data="factors" border size="small">
+                        <el-table-column prop="code" label="因子Code" width="180">
+                            <template #default="{row}">
+                                <el-tag>{{ row.code }}</el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="name" label="名称" width="180"></el-table-column>
+                        <el-table-column label="定义 (模拟)">
+                            <template #default="{row}">
+                                <span v-if="row.type === 'remote'" style="color: #409EFF">
+                                    <el-icon><connection /></el-icon> 远程调用: {{ row.service }}.{{ row.method }}
+                                </span>
+                                <span v-else-if="row.type === 'db'" style="color: #F56C6C">
+                                    <el-icon><coin /></el-icon> 数据库查询: {{ row.service }}
+                                </span>
+                                <span v-else-if="row.type === 'util'" style="color: #E6A23C">
+                                    <el-icon><tools /></el-icon> 工具方法
+                                </span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="入参说明">
+                            <template #default="{row}">
+                                <span v-for="arg in row.args" :key="arg" class="variable-tag mr-1">{{ arg }}</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="返回类型" width="100">
+                            <template #default="{row}">
+                                <el-tag :type="row.returnType === 'list' ? 'warning' : 'info'" size="small">{{ row.returnType }}</el-tag>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </el-tab-pane>
+
+                <!-- 2. 标签编排 (Tag Orchestration) -->
+                <el-tab-pane name="tags" label="2. 标签流程编排 (Tag Flow)">
+                    <div style="display: flex; height: 70vh;">
+                        <!-- Left: Tag List -->
+                        <div style="width: 250px; border-right: 1px solid #eee; padding-right: 15px; margin-right: 15px;">
+                            <div style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
+                                <strong>标签列表</strong>
+                                <el-button size="small" icon="Plus" circle @click="addTag"></el-button>
+                            </div>
+                            <el-menu :default-active="activeTagCode" @select="handleTagSelect" style="border: none;">
+                                <el-menu-item v-for="tag in tags" :key="tag.code" :index="tag.code">
+                                    <span>{{ tag.name }}</span>
+                                    <span style="font-size: 10px; color: #ccc; margin-left: 5px;">{{ tag.code }}</span>
+                                </el-menu-item>
+                            </el-menu>
+                        </div>
+
+                        <!-- Right: Flow Editor -->
+                        <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column;">
+                            <div v-if="currentTag" style="margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 10px;">
+                                <el-form :inline="true" size="small">
+                                    <el-form-item label="标签名称">
+                                        <el-input v-model="currentTag.name"></el-input>
+                                    </el-form-item>
+                                    <el-form-item label="Code">
+                                        <el-input v-model="currentTag.code" disabled></el-input>
+                                    </el-form-item>
+                                    <el-form-item label="触发条件变量">
+                                        <el-input v-model="currentTag.conditionVar" placeholder="e.g. finalCondition"></el-input>
+                                        <span style="font-size: 12px; color: #999;"> (流中计算出的布尔变量)</span>
+                                    </el-form-item>
+                                    <el-form-item label="展示数据变量">
+                                        <el-input v-model="currentTag.dataVar" placeholder="e.g. displayData"></el-input>
+                                        <span style="font-size: 12px; color: #999;"> (流中计算出的供模板使用的数据对象)</span>
+                                    </el-form-item>
+                                </el-form>
+
+
+                            </div>
+
+                            <div v-if="currentTag" class="flow-container">
+                                <!-- Recursive Component Usage -->
+                                <flow-node 
+                                    v-model:nodes="currentTag.flow" 
+                                    :factors="factors"
+                                ></flow-node>
+                                
+                                <div style="text-align: center; margin-top: 20px;">
+                                    <el-button type="primary" plain size="small" @click="appendRootNode"><el-icon><plus /></el-icon> 添加根节点</el-button>
+                                </div>
+                            </div>
+                            <div v-else style="color: #999; text-align: center; margin-top: 100px;">
+                                请选择或创建一个标签进行编排
+                            </div>
+                        </div>
+                    </div>
+                </el-tab-pane>
+
+                <!-- 3. 场景配置 (Scene) -->
+                <el-tab-pane name="scenes" label="3. 场景配置 (Scene)">
+                     <div v-for="(scene, index) in scenes" :key="scene.code" style="margin-bottom: 30px; border: 1px solid #EBEEF5; padding: 15px; border-radius: 4px;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
+                            <span style="font-weight: bold; font-size: 16px;">场景: {{ scene.name }} <el-tag size="small">{{ scene.code }}</el-tag></span>
+                        </div>
+
+                        <el-table :data="scene.relations" border size="small" style="margin-bottom: 10px;">
+                            <el-table-column label="关联标签">
+                                <template #default="{row}">
+                                    {{ getTagName(row.tagCode) }} ({{ row.tagCode }})
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="权重 (Weight)" width="150">
+                                <template #default="{row}">
+                                    <el-input-number v-model="row.weight" :min="0" :max="999" size="small" controls-position="right"></el-input-number>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="互斥组 (Mutex Group)" width="200">
+                                <template #default="{row}">
+                                    <el-input v-model="row.mutexGroup" placeholder="空则不互斥" size="small"></el-input>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="操作" width="150">
+                                <template #default="{row, $index}">
+                                    <el-button type="primary" link @click="openStyleConfig(row)">样式</el-button>
+                                    <el-button type="danger" link @click="scene.relations.splice($index, 1)">移除</el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+
+                        <div style="background: #fafafa; padding: 10px; display: flex; align-items: center; gap: 10px;">
+                            <span>添加标签:</span>
+                            <el-select v-model="sceneTemp.tagCode" placeholder="选择标签" size="small">
+                                <el-option v-for="t in tags" :key="t.code" :label="t.name" :value="t.code"></el-option>
+                            </el-select>
+                            <el-input-number v-model="sceneTemp.weight" placeholder="权重" size="small" :min="1"></el-input-number>
+                            <el-input v-model="sceneTemp.mutexGroup" placeholder="互斥组名" size="small" style="width: 150px;"></el-input>
+                            <el-button type="primary" size="small" @click="addTagToScene(scene)">添加</el-button>
+                        </div>
+                     </div>
+                </el-tab-pane>
+            </el-tabs>
+        </div>
+
+        <!-- Style Config Dialog -->
+        <el-dialog v-model="styleConfigVisible" title="场景标签样式配置" width="500px">
+            <el-form v-if="currentRelation" label-width="100px" size="small">
+                 <el-form-item label="关联标签">
+                    <el-tag>{{ getTagName(currentRelation.tagCode) }}</el-tag>
+                </el-form-item>
+                <el-form-item label="展示模板">
+                    <el-input v-model="currentRelation.displayTemplate" placeholder="例如: 仅剩{stock}件"></el-input>
+                </el-form-item>
+                <el-form-item label="样式预览">
+                    <div :style="getTagStyle(currentRelation)" class="tag-preview">
+                        {{ formatTemplate(currentRelation.displayTemplate, JSON.parse(simContext || '{}')) }}
+                    </div>
+                </el-form-item>
+                <el-form-item label="配置样式">
+                    <el-color-picker v-model="currentRelation.style.color" size="small" show-alpha></el-color-picker> 字
+                    <el-color-picker v-model="currentRelation.style.backgroundColor" size="small" show-alpha></el-color-picker> 底
+                    <el-color-picker v-model="currentRelation.style.borderColor" size="small" show-alpha></el-color-picker> 框
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="styleConfigVisible = false">关闭</el-button>
+            </template>
+        </el-dialog>
+
+        <!-- Simulator Drawer -->
+        <el-drawer v-model="showSimulator" title="全链路模拟执行 (Execution Trace)" size="50%">
+            <div style="padding: 0 20px;">
+                <el-form label-position="top">
+                    <el-form-item label="1. 选择场景">
+                        <el-select v-model="simSceneCode" style="width: 100%">
+                            <el-option v-for="s in scenes" :key="s.code" :label="s.name" :value="s.code"></el-option>
+                        </el-select>
+                    </el-form-item>
+                    <el-form-item label="2. 输入请求上下文 (Context JSON)">
+                        <el-input type="textarea" v-model="simContext" :rows="8" font-family="monospace"></el-input>
+                    </el-form-item>
+                    <el-form-item label="3. 远程调用Mock数据 (Mock Data for Remote Calls)">
+                        <el-input type="textarea" v-model="simMocks" :rows="5" font-family="monospace" placeholder="例如: { 'get_shop_id': 12345, 'get_sku_info': { 'sku_123': { name: 'Mock Sku' } } }"></el-input>
+                    </el-form-item>
+                </el-form>
+                
+                <el-button type="primary" style="width: 100%; margin-bottom: 20px;" @click="runSimulation" :loading="running">
+                    🚀 执行请求
+                </el-button>
+
+                <el-divider content-position="left">执行日志</el-divider>
+                <div style="background: #1e1e1e; color: #d4d4d4; padding: 10px; border-radius: 4px; height: 300px; overflow-y: auto;">
+                    <div v-for="(log, idx) in logs" :key="idx" class="log-entry">
+                        <span class="log-time">[{{ log.time }}]</span>
+                        <span :class="'log-'+log.type" v-html="log.msg"></span>
+                    </div>
+                    <div v-if="logs.length === 0" style="color: #999; text-align: center; padding: 20px;">暂无日志</div>
+                </div>
+
+                <el-divider content-position="left">最终结果</el-divider>
+                <div style="background: #f4f4f5; padding: 10px; border-radius: 4px;">
+                    <pre>{{ JSON.stringify(simResult, null, 2) }}</pre>
+                </div>
+            </div>
+        </el-drawer>
+        
+        <!-- Node Type Selector Dialog for Root Actions -->
+        <el-dialog v-model="typeSelectorVisible" title="添加根节点" width="300px" append-to-body>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <el-button @click="addNodeConfirm('task')">📦 普通任务 (Task)</el-button>
+                <el-button @click="addNodeConfirm('parallel')" type="success" plain>🔀 并发组 (Parallel)</el-button>
+                <el-button @click="addNodeConfirm('switch')" type="warning" plain>🌿 条件分支 (Switch)</el-button>
+                <el-button @click="addNodeConfirm('calc')" type="primary" plain>🧮 计算 (Calc)</el-button>
+            </div>
+        </el-dialog>
+    </div>
+
+    <!-- Recursive Component Template -->
+    <template id="flow-node-template">
+        <div class="nodes-list">
+            <div v-for="(node, index) in nodes" :key="node.id" class="node-wrapper">
+                
+                <!-- 1. Task Node -->
+                <div v-if="node.type === 'task'" class="node-card">
+                    <div class="node-header">
+                        <div class="node-title">
+                            <el-tag size="small" type="success">任务</el-tag> 
+                            {{ node.name || '未命名任务' }}
+                        </div>
+                        <div>
+                            <el-button link type="primary" size="small" @click="editNode(node)">编辑</el-button>
+                            <el-button link type="danger" size="small" @click="remove(index)">删除</el-button>
+                        </div>
+                    </div>
+                    <div class="node-body">
+                        <div style="font-size: 12px; margin-bottom: 5px;">
+                            <span style="color: #666;">调用:</span> 
+                            <b>{{ getFactorName(node.factorCode) }}</b>
+                        </div>
+                        <div style="font-size: 12px; background: #fafafa; padding: 5px; border-radius: 2px;">
+                            <div v-for="(val, key) in node.inputs" :key="key">
+                                <span style="color: #909399;">{{ key }}:</span> 
+                                <span style="color: #E6A23C;">{{ val }}</span>
+                            </div>
+                            <div style="margin-top: 5px; border-top: 1px dashed #eee; padding-top: 5px;">
+                                <span style="color: #909399;">输出 -> </span> 
+                                <span style="color: #409EFF; font-weight: bold;">{{ node.outputKey }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Parallel Node -->
+                <div v-else-if="node.type === 'parallel'" class="node-card" style="border-color: #67c23a;">
+                    <div class="node-header" style="background: #f0f9eb;">
+                        <div class="node-title">
+                            <el-tag size="small" type="success" effect="dark">并发</el-tag> 
+                            {{ node.name }}
+                        </div>
+                        <el-button link type="danger" size="small" @click="remove(index)">删除</el-button>
+                    </div>
+                    <div class="node-body">
+                        <div class="parallel-container">
+                            <div v-for="(branchNodes, bIdx) in node.branches" :key="bIdx" class="parallel-branch">
+                                <div style="margin-bottom: 5px; text-align: center; color: #67c23a; font-size: 12px;">线程 {{ bIdx + 1 }}</div>
+                                <!-- Recursive Call -->
+                                <flow-node 
+                                    v-model:nodes="node.branches[bIdx]" 
+                                    :factors="factors"
+                                ></flow-node>
+                                <div style="text-align: center; margin-top: 5px;">
+                                    <el-button size="small" circle @click="addNodeToBranch(node.branches[bIdx])"><el-icon><plus /></el-icon></el-button>
+                                </div>
+                            </div>
+                            <div style="display: flex; align-items: center;">
+                                <el-button circle type="success" plain @click="addParallelBranch(node)"><el-icon><plus /></el-icon></el-button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Switch Node -->
+                <div v-else-if="node.type === 'switch'" class="node-card" style="border-color: #e6a23c;">
+                    <div class="node-header" style="background: #fdf6ec;">
+                        <div class="node-title">
+                            <el-tag size="small" type="warning" effect="dark">判断</el-tag> 
+                            {{ node.name }}
+                        </div>
+                        <el-button link type="danger" size="small" @click="remove(index)">删除</el-button>
+                    </div>
+                    <div class="node-body branch-container">
+                        <div v-for="(caseItem, cIdx) in node.cases" :key="cIdx" class="case-block">
+                            <div class="case-header">
+                                <div style="display: flex; align-items: center; gap: 5px; flex: 1;">
+                                    <span>条件:</span>
+                                    <el-input v-model="caseItem.condition" size="small" style="width: 100%; max-width: 400px;" placeholder="输入条件表达式"></el-input>
+                                </div>
+                                <el-button link type="danger" size="small" @click="removeCase(node, cIdx)"><el-icon><close /></el-icon></el-button>
+                            </div>
+                            <div class="case-body">
+                                <flow-node v-model:nodes="caseItem.nodes" :factors="factors"></flow-node>
+                                <div style="text-align: center; margin-top: 5px;">
+                                    <el-button size="small" circle @click="addNodeToBranch(caseItem.nodes)"><el-icon><plus /></el-icon></el-button>
+                                </div>
+                            </div>
+                        </div>
+                        <el-button type="warning" plain size="small" style="width: 100%" @click="addCase(node)">+ 添加分支条件</el-button>
+                    </div>
+                </div>
+
+                <!-- 4. Calc Node -->
+                 <div v-else-if="node.type === 'calc'" class="node-card" style="border-color: #409EFF;">
+                    <div class="node-header">
+                        <div class="node-title"><el-tag size="small" type="primary">计算</el-tag> {{ node.name }}</div>
+                        <el-button link type="danger" size="small" @click="remove(index)">删除</el-button>
+                    </div>
+                    <div class="node-body">
+                         <el-input type="textarea" v-model="node.script" :rows="2" placeholder="例如: { condition: ctx.price > 100, data: { formattedPrice: ctx.price + '元' } }" style="font-family: monospace; font-size: 12px;"></el-input>
+                         <div style="margin-top: 5px; font-size: 12px;">
+                            <span style="color: #909399;">脚本应返回一个对象:</span> 
+                            <code>{ condition: boolean, data: object }</code>
+                         </div>
+                    </div>
+                 </div>
+
+                <!-- Arrow -->
+                <div v-if="index < nodes.length - 1" style="text-align: center; color: #ccc; margin: 5px 0;"><el-icon><bottom /></el-icon></div>
+            </div>
+        </div>
+        
+        <!-- Edit Task Dialog -->
+        <el-dialog v-model="editDialogVisible" title="编辑任务节点" width="500px" append-to-body>
+            <el-form label-width="100px" size="small">
+                <el-form-item label="节点名称">
+                    <el-input v-model="editingNode.name"></el-input>
+                </el-form-item>
+                <el-form-item label="选择能力">
+                    <el-select v-model="editingNode.factorCode" @change="onFactorChange" style="width: 100%">
+                        <el-option v-for="f in factors" :key="f.code" :label="f.name" :value="f.code">
+                            <span style="float: left">{{ f.name }}</span>
+                            <span style="float: right; color: #8492a6; font-size: 13px">{{ f.code }}</span>
+                        </el-option>
+                    </el-select>
+                </el-form-item>
+                
+                <el-divider content-position="left">入参映射 (Input Mapping)</el-divider>
+                <div v-if="selectedFactorArgs.length === 0" style="color: #999; font-size: 12px; text-align: center;">该能力无入参</div>
+                <el-form-item v-for="arg in selectedFactorArgs" :key="arg" :label="arg">
+                    <el-input v-model="editingNode.inputs[arg]" placeholder="ctx.xxx">
+                        <template #prepend>Context.</template>
+                    </el-input>
+                </el-form-item>
+
+                <el-divider content-position="left">输出结果 (Output)</el-divider>
+                <el-form-item label="存入变量名">
+                    <el-input v-model="editingNode.outputKey" placeholder="例如: shopInfo"></el-input>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="editDialogVisible = false">确认</el-button>
+            </template>
+        </el-dialog>
+        
+        <!-- Node Type Selector Dialog (Inside Component) -->
+        <el-dialog v-model="typeSelectorVisible" title="添加节点" width="300px" append-to-body>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <el-button @click="addNodeConfirm('task')">📦 普通任务 (Task)</el-button>
+                <el-button @click="addNodeConfirm('parallel')" type="success" plain>🔀 并发组 (Parallel)</el-button>
+                <el-button @click="addNodeConfirm('switch')" type="warning" plain>🌿 条件分支 (Switch)</el-button>
+                <el-button @click="addNodeConfirm('calc')" type="primary" plain>🧮 计算 (Calc)</el-button>
+            </div>
+        </el-dialog>
+    </template>
+
+    <script>
+        const { createApp, ref, computed, reactive, nextTick, resolveComponent } = Vue;
+        const { ElMessage } = ElementPlus;
+
+        // --- Mock Data: Factors ---
+        const MOCK_FACTORS = [
+            // Remote Services
+            { code: 'get_shop_id', name: '查询门店ID', type: 'remote', service: 'SearchPlatform', method: 'getShopId', args: ['lng', 'lat'], returnType: 'single' },
+            { code: 'get_install_whitelist', name: '查询马上装白名单', type: 'remote', service: 'TireRepo', method: 'getInstallNowSkuIdList', args: ['skuIds', 'cityId'], returnType: 'list' },
+            { code: 'get_ab_result', name: '查询AB实验', type: 'remote', service: 'AbTestRepo', method: 'queryAbResult', args: ['userInfo', 'cityId'], returnType: 'single' },
+            { code: 'get_pid_eta', name: '查询SKU时效(ETA)', type: 'remote', service: 'EtaRepo', method: 'getPidEta', args: ['skuIds', 'whiteList', 'shopId'], returnType: 'list' },
+            
+            // DB / Data Retrieval
+            { code: 'get_sku_info', name: '查询商品信息(DB)', type: 'db', service: 'SkuRepository', method: 'getSkuInfoList', args: ['skuIds'], returnType: 'map' }, 
+            { code: 'get_user_profile', name: '查询用户画像(Remote)', type: 'remote', service: 'UserRemote', method: 'getProfile', args: ['uid'], returnType: 'single' },
+            
+            // Utilities / Context Helpers
+            { code: 'util_date_diff', name: '计算日期差(Util)', type: 'util', service: 'DateUtils', method: 'diffHours', args: ['date1', 'date2'], returnType: 'single' },
+            { code: 'get_req_header', name: '获取请求头(Util)', type: 'util', service: 'ContextUtil', method: 'getHeader', args: ['headerName'], returnType: 'single' },
+
+            // New Factors
+            { code: 'get_original_sku_ids', name: '查询原配SKU', type: 'remote', service: 'AdaptationRepository', method: 'getOriginalSkuIds', args: ['tid', 'vehicleId'], returnType: 'list' },
+            { code: 'is_rof_vehicle', name: '查询车辆是否防爆', type: 'remote', service: 'AdaptationRepository', method: 'isRofVehicle', args: ['tid', 'vehicleId', 'tireSize'], returnType: 'single' },
+            { code: 'get_selection_pids', name: '查询运营选品池', type: 'remote', service: 'MktSelectionRepository', method: 'getSelectionPidList', args: ['selectionId'], returnType: 'list' },
+            { code: 'get_tire_slogan', name: '查询轮胎卖点', type: 'remote', service: 'TireRepository', method: 'getTireSlogan', args: ['skuIds', 'vehicleId'], returnType: 'map' },
+            { code: 'get_sku_selling_point', name: '查询商品卖点', type: 'db', service: 'SkuRepository', method: 'getSkuSellingPoint', args: ['skuIds'], returnType: 'map' },
+            { code: 'get_sku_ad_words', name: '查询车品广告词', type: 'db', service: 'SkuRepository', method: 'getSkuAdWordsList', args: ['skuIds', 'cityId'], returnType: 'map' },
+            { code: 'get_user_car_tire_last_order', name: '查询用户上次购买', type: 'remote', service: 'BigDataApiExtRepository', method: 'getUserCarTireLastOrder', args: ['tid', 'vehicleId', 'userId'], returnType: 'single' }
+        ];
+
+        // --- FlowNode Component Definition ---
+        const FlowNode = {
+            name: 'flow-node', 
+            template: '#flow-node-template',
+            props: ['nodes', 'factors'],
+            emits: ['update:nodes'], 
+            setup(props, { emit }) {
+                const editDialogVisible = ref(false);
+                const typeSelectorVisible = ref(false);
+                const editingNode = ref({ inputs: {} });
+                const targetListForAdd = ref(null);
+
+                const getFactorName = (code) => props.factors.find(f => f.code === code)?.name || code;
+                
+                const selectedFactorArgs = computed(() => {
+                    const f = props.factors.find(f => f.code === editingNode.value.factorCode);
+                    return f ? f.args : [];
+                });
+
+                const remove = (index) => {
+                    const newNodes = [...props.nodes];
+                    newNodes.splice(index, 1);
+                    emit('update:nodes', newNodes);
+                };
+
+                const editNode = (node) => {
+                    editingNode.value = node; 
+                    if(!node.inputs) node.inputs = {};
+                    editDialogVisible.value = true;
+                };
+
+                const onFactorChange = () => {
+                    editingNode.value.inputs = {};
+                };
+
+                const addNodeToBranch = (list) => {
+                    targetListForAdd.value = list;
+                    typeSelectorVisible.value = true;
+                };
+
+                const addNodeConfirm = (type) => {
+                    const newNode = {
+                        id: 'n_' + Date.now() + Math.random().toString(36).substr(2, 5),
+                        type,
+                        name: type === 'task' ? '新任务' : (type === 'parallel' ? '并行处理' : (type === 'switch' ? '条件判断' : '计算')),
+                    };
+                    
+                    if (type === 'task') {
+                        newNode.factorCode = '';
+                        newNode.inputs = {};
+                        newNode.outputKey = '';
+                    } else if (type === 'parallel') {
+                        newNode.branches = [[], []]; 
+                    } else if (type === 'switch') {
+                        newNode.cases = [
+                            { condition: "ctx.product.category === 'TIRE'", nodes: [] }, 
+                            { condition: "true", nodes: [] } 
+                        ];
+                    } else if (type === 'calc') {
+                        newNode.script = 'return { condition: true, data: {} }';
+                    }
+
+                    targetListForAdd.value.push(newNode);
+                    typeSelectorVisible.value = false;
+                };
+
+                const addParallelBranch = (node) => {
+                    node.branches.push([]);
+                };
+
+                const addCase = (node) => {
+                    node.cases.push({ condition: 'true', nodes: [] });
+                };
+
+                const removeCase = (node, idx) => {
+                    node.cases.splice(idx, 1);
+                };
+
+                return {
+                    remove,
+                    editNode,
+                    editDialogVisible,
+                    typeSelectorVisible,
+                    editingNode,
+                    getFactorName,
+                    selectedFactorArgs,
+                    onFactorChange,
+                    addNodeToBranch,
+                    addNodeConfirm,
+                    addParallelBranch,
+                    addCase,
+                    removeCase
+                };
+            }
+        };
+
+        // --- Main App ---
+        const app = createApp({
+            setup() {
+                // Define these UP FRONT to avoid ReferenceError in functions defined later in setup
+                const activeTab = ref('tags');
+                const factors = ref(MOCK_FACTORS);
+                const typeSelectorVisible = ref(false);
+                const targetListForAdd = ref(null);
+                const styleConfigVisible = ref(false);
+                const currentRelation = ref(null);
+                
+                // Data Models
+                const logisticFlow = [
+                    {
+                        id: 'root_switch',
+                        type: 'switch',
+                        name: '品类分流',
+                        cases: [
+                            {
+                                condition: "ctx.product.category === 'TIRE'",
+                                nodes: [
+                                    {
+                                        id: 'tire_par',
+                                        type: 'parallel',
+                                        name: '轮胎并行查询',
+                                        branches: [
+                                            [
+                                                { id: 't1', type: 'task', name: '门店查询', factorCode: 'get_shop_id', inputs: { lng: 'location.lng', lat: 'location.lat' }, outputKey: 'shopId' }
+                                            ],
+                                            [
+                                                { id: 't2', type: 'task', name: '白名单查询', factorCode: 'get_install_whitelist', inputs: { skuIds: 'skuIds', cityId: 'location.cityId' }, outputKey: 'whiteList' }
+                                            ],
+                                            [
+                                                { id: 't3', type: 'task', name: '商品详情(DB)', factorCode: 'get_sku_info', inputs: { skuIds: 'skuIds' }, outputKey: 'skuMap' }
+                                            ]
+                                        ]
+                                    },
+                                    {
+                                        id: 'tire_eta',
+                                        type: 'task',
+                                        name: '获取ETA时效',
+                                        factorCode: 'get_pid_eta',
+                                        inputs: { skuIds: 'skuIds', whiteList: 'whiteList', shopId: 'shopId' },
+                                        outputKey: 'etaResults'
+                                    },
+                                    {
+                                        id: 'tire_calc', 
+                                        type: 'calc',
+                                        name: '计算最终文案数据',
+                                        script: `
+                                            const displayData = ctx.etaResults.map(eta => {
+                                                const sku = ctx.skuMap[eta.skuId];
+                                                return {
+                                                    skuId: eta.skuId, 
+                                                    text: '预计' + eta.date + '送达',
+                                                    productName: sku ? sku.name : '未知商品'
+                                                };
+                                            });
+                                            return { condition: displayData.length > 0, data: displayData };
+                                        `
+                                    }
+                                ]
+                            },
+                            {
+                                condition: "true", // else
+                                nodes: [
+                                    {
+                                        id: 'def_calc',
+                                        type: 'calc',
+                                        name: '默认计算',
+                                        script: "return { condition: true, data: [{ skuId: ctx.skuIds[0], text: '普通物流', productName: '默认商品' }] }"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ];
+
+                const tags = ref([
+                    { 
+                        code: 'logistic_tag', 
+                        name: '物流时效标签', 
+                        flow: logisticFlow, 
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data'
+                    },
+                    // --- New Tags ---
+                    {
+                        code: 'original_tires',
+                        name: '原配胎',
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data',
+                        flow: [
+                            {
+                                id: 'ot_1', type: 'task', name: '查询原配SKU', factorCode: 'get_original_sku_ids',
+                                inputs: { tid: 'userInfo.tid', vehicleId: 'userInfo.vehicleId' },
+                                outputKey: 'originalSkuIds'
+                            },
+                            {
+                                id: 'ot_calc', type: 'calc', name: '过滤原配',
+                                script: "const res = ctx.skuIds.filter(id => (ctx.originalSkuIds || []).includes(id)); return { condition: res.length > 0, data: res };"
+                            }
+                        ]
+                    },
+                    {
+                        code: 'original_brand',
+                        name: '原配品牌',
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data',
+                        flow: [
+                            {
+                                id: 'ob_par', type: 'parallel', name: '并行数据准备',
+                                branches: [
+                                    [{ id: 'ob_1', type: 'task', name: '查询原配', factorCode: 'get_original_sku_ids', inputs: { tid: 'userInfo.tid', vehicleId: 'userInfo.vehicleId' }, outputKey: 'originalSkuIds' }],
+                                    [{ id: 'ob_2', type: 'task', name: '查询选品池', factorCode: 'get_selection_pids', inputs: { selectionId: "'sel_brand_pool'" }, outputKey: 'selectionSkuIds' }],
+                                    [{ id: 'ob_3', type: 'task', name: '查询防爆', factorCode: 'is_rof_vehicle', inputs: { tid: 'userInfo.tid', vehicleId: 'userInfo.vehicleId', tireSize: 'userInfo.tireSize' }, outputKey: 'isVehicleRof' }]
+                                ]
+                            },
+                            {
+                                id: 'ob_sku_orig', type: 'task', name: '原配商品详情', factorCode: 'get_sku_info',
+                                inputs: { skuIds: 'originalSkuIds' }, outputKey: 'originalSkuInfos'
+                            },
+                            {
+                                id: 'ob_sku_curr', type: 'task', name: '当前商品详情', factorCode: 'get_sku_info',
+                                inputs: { skuIds: 'skuIds' }, outputKey: 'currentSkuInfos'
+                            },
+                            {
+                                id: 'ob_calc', type: 'calc', name: '品牌匹配逻辑',
+                                script: `
+                                    const origBrands = Object.values(ctx.originalSkuInfos || {}).map(s => s.brandName);
+                                    const selectionSet = new Set(ctx.selectionSkuIds || []);
+                                    const isVehRof = !!ctx.isVehicleRof;
+                                    
+                                    const matched = ctx.skuIds.filter(id => {
+                                        const sku = (ctx.currentSkuInfos || {})[id];
+                                        if(!sku) return false;
+                                        
+                                        // 1. In selection
+                                        if(!selectionSet.has(id)) return false;
+                                        // 2. Not original (simple check, assuming not in originalSkuIds)
+                                        if((ctx.originalSkuIds || []).includes(id)) return false;
+                                        // 3. Brand matches
+                                        if(!origBrands.includes(sku.brandName)) return false;
+                                        // 4. ROF matches
+                                        if((!!sku.isRof) !== isVehRof) return false;
+                                        
+                                        return true;
+                                    });
+                                    return { condition: matched.length > 0, data: matched };
+                                `
+                            }
+                        ]
+                    },
+                    {
+                        code: 'vehicle_hot_selling',
+                        name: '车型热卖',
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data',
+                        flow: [
+                            {
+                                id: 'vh_par', type: 'parallel', name: '并行数据准备',
+                                branches: [
+                                    [{ id: 'vh_1', type: 'task', name: '查询原配', factorCode: 'get_original_sku_ids', inputs: { tid: 'userInfo.tid', vehicleId: 'userInfo.vehicleId' }, outputKey: 'originalSkuIds' }],
+                                    [{ id: 'vh_2', type: 'task', name: '查询选品池', factorCode: 'get_selection_pids', inputs: { selectionId: "'sel_hot_pool'" }, outputKey: 'selectionSkuIds' }],
+                                    [{ id: 'vh_3', type: 'task', name: '查询防爆', factorCode: 'is_rof_vehicle', inputs: { tid: 'userInfo.tid', vehicleId: 'userInfo.vehicleId', tireSize: 'userInfo.tireSize' }, outputKey: 'isVehicleRof' }]
+                                ]
+                            },
+                            {
+                                id: 'vh_sku_curr', type: 'task', name: '当前商品详情', factorCode: 'get_sku_info',
+                                inputs: { skuIds: 'skuIds' }, outputKey: 'currentSkuInfos'
+                            },
+                            {
+                                id: 'vh_calc', type: 'calc', name: '热卖逻辑',
+                                script: `
+                                    const selectionSet = new Set(ctx.selectionSkuIds || []);
+                                    const isVehRof = !!ctx.isVehicleRof;
+                                    
+                                    const matched = ctx.skuIds.filter(id => {
+                                        const sku = (ctx.currentSkuInfos || {})[id];
+                                        if(!sku) return false;
+                                        
+                                        if(!selectionSet.has(id)) return false;
+                                        if((ctx.originalSkuIds || []).includes(id)) return false;
+                                        if(!sku.isMute) return false; // Must be Mute
+                                        if((!!sku.isRof) !== isVehRof) return false;
+                                        
+                                        return true;
+                                    });
+                                    return { condition: matched.length > 0, data: matched };
+                                `
+                            }
+                        ]
+                    },
+                    {
+                        code: 'slogan',
+                        name: '卖点标签',
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data',
+                        flow: [
+                            {
+                                id: 'sl_1', type: 'task', name: '车辆卖点', factorCode: 'get_tire_slogan',
+                                inputs: { skuIds: 'skuIds', vehicleId: 'userInfo.vehicleId' }, outputKey: 'tireSlogans'
+                            },
+                            {
+                                id: 'sl_2', type: 'task', name: '商品卖点', factorCode: 'get_sku_selling_point',
+                                inputs: { skuIds: 'skuIds' }, outputKey: 'skuSlogans'
+                            },
+                            {
+                                id: 'sl_calc', type: 'calc', name: '合并卖点',
+                                script: `
+                                    const res = [];
+                                    ctx.skuIds.forEach(id => {
+                                        const s1 = (ctx.tireSlogans || {})[id];
+                                        const s2 = (ctx.skuSlogans || {})[id];
+                                        const text = s1 || s2;
+                                        if(text) res.push({ skuId: id, text });
+                                    });
+                                    return { condition: res.length > 0, data: res };
+                                `
+                            }
+                        ]
+                    },
+                    {
+                        code: 'brand_segment',
+                        name: '品牌段位',
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data',
+                        flow: [
+                            {
+                                id: 'bs_1', type: 'task', name: '商品详情', factorCode: 'get_sku_info',
+                                inputs: { skuIds: 'skuIds' }, outputKey: 'skuInfos'
+                            },
+                            {
+                                id: 'bs_calc', type: 'calc', name: '映射段位',
+                                script: `
+                                    const res = [];
+                                    ctx.skuIds.forEach(id => {
+                                        const sku = (ctx.skuInfos || {})[id];
+                                        if(sku && sku.brandSegment) {
+                                             let text = '';
+                                             if(sku.brandSegment === 'luxury') text = '高端品牌';
+                                             else if(sku.brandSegment === 'premium') text = '中高端品牌';
+                                             else text = '经济实用';
+                                             res.push({ skuId: id, text, segment: sku.brandSegment });
+                                        }
+                                    });
+                                    return { condition: res.length > 0, data: res };
+                                `
+                            }
+                        ]
+                    },
+                    {
+                        code: 'have_purchased',
+                        name: '购买过',
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data',
+                        flow: [
+                            {
+                                id: 'hp_1', type: 'task', name: '查询购买记录', factorCode: 'get_user_car_tire_last_order',
+                                inputs: { tid: 'userInfo.tid', vehicleId: 'userInfo.vehicleId', uid: 'userInfo.uid' }, outputKey: 'lastOrder'
+                            },
+                            {
+                                id: 'hp_calc', type: 'calc', name: '匹配购买',
+                                script: `
+                                    const boughtSkuIds = (ctx.lastOrder && ctx.lastOrder.skuIds) ? ctx.lastOrder.skuIds : [];
+                                    const res = ctx.skuIds.filter(id => boughtSkuIds.includes(id)).map(id => ({ skuId: id, text: '您购买过' }));
+                                    return { condition: res.length > 0, data: res };
+                                `
+                            }
+                        ]
+                    }
+                ]);
+
+                const scenes = ref([
+                    { 
+                        code: 'pdp_main', 
+                        name: '商详主场景', 
+                        relations: [
+                            { 
+                                tagCode: 'logistic_tag', 
+                                weight: 100, 
+                                mutexGroup: 'delivery',
+                                displayTemplate: '{productName} {text}',
+                                style: { color: '#ffffff', backgroundColor: '#409EFF', borderColor: '#409EFF' }
+                            }
+                        ] 
+                    }
+                ]);
+
+                const sceneTemp = reactive({ tagCode: '', weight: 1, mutexGroup: '' });
+                const activeTagCode = ref('logistic_tag');
+                const currentTag = computed(() => tags.value.find(t => t.code === activeTagCode.value));
+
+                // --- Methods ---
+                const handleTagSelect = (code) => activeTagCode.value = code;
+                
+                const addTag = () => {
+                    const newCode = 'tag_' + Date.now();
+                    tags.value.push({ 
+                        code: newCode, 
+                        name: '新标签', 
+                        flow: [], 
+                        conditionVar: 'tagResult.condition',
+                        dataVar: 'tagResult.data'
+                    });
+                    activeTagCode.value = newCode;
+                };
+
+                const appendRootNode = () => {
+                    targetListForAdd.value = currentTag.value.flow; 
+                    typeSelectorVisible.value = true;
+                };
+
+                const addNodeConfirm = (type) => {
+                    const newNode = {
+                        id: 'n_' + Date.now() + Math.random().toString(36).substr(2, 5),
+                        type,
+                        name: type === 'task' ? '新任务' : (type === 'parallel' ? '并行处理' : (type === 'switch' ? '条件判断' : '计算')),
+                    };
+                    
+                    if (type === 'task') {
+                        newNode.factorCode = '';
+                        newNode.inputs = {};
+                        newNode.outputKey = '';
+                    } else if (type === 'parallel') {
+                        newNode.branches = [[], []]; 
+                    } else if (type === 'switch') {
+                        newNode.cases = [
+                            { condition: "ctx.product.category === 'TIRE'", nodes: [] }, 
+                            { condition: "true", nodes: [] } 
+                        ];
+                    } else if (type === 'calc') {
+                        newNode.script = 'return { condition: true, data: {} }';
+                    }
+
+                    targetListForAdd.value.push(newNode);
+                    typeSelectorVisible.value = false;
+                };
+
+                const addTagToScene = (scene) => {
+                    if (!sceneTemp.tagCode) return ElMessage.warning("请选择标签");
+                    const existing = scene.relations.find(r => r.tagCode === sceneTemp.tagCode);
+                    if (existing) {
+                        return ElMessage.warning("该标签已在场景中");
+                    }
+
+                    scene.relations.push({
+                        tagCode: sceneTemp.tagCode,
+                        weight: sceneTemp.weight,
+                        mutexGroup: sceneTemp.mutexGroup,
+                        displayTemplate: '默认展示 {text}',
+                        style: { color: '#333', backgroundColor: '#eee', borderColor: '#ccc' }
+                    });
+                    ElMessage.success("添加成功");
+                };
+
+                const openStyleConfig = (relation) => {
+                    currentRelation.value = relation;
+                    if (!relation.style) {
+                        relation.style = { color: '#333', backgroundColor: '#eee', borderColor: '#ccc' };
+                    }
+                    styleConfigVisible.value = true;
+                };
+
+                const getTagName = (c) => tags.value.find(t=>t.code===c)?.name||c;
+
+                const getTagStyle = (tag) => ({
+                    color: tag.style.color,
+                    backgroundColor: tag.style.backgroundColor,
+                    border: `1px solid ${tag.style.borderColor || 'transparent'}`
+                });
+
+                const formatTemplate = (tpl, context) => {
+                    if (!tpl || !context) return '';
+                    return tpl.replace(/\{((?:ctx\.)?[\w.]+)\}/g, (match, path) => {
+                        let targetPath = path;
+                        // If path starts with 'ctx.', resolve from ctx
+                        if (path.startsWith('ctx.')) {
+                            targetPath = path.substring(4);
+                        }
+                        const value = resolvePath(context, targetPath);
+                        return value !== undefined ? value : `{${path}}`;
+                    });
+                };
+
+                // --- Simulator ---
+                const showSimulator = ref(false);
+                const simSceneCode = ref('pdp_main');
+                const simContext = ref(JSON.stringify({
+                    userInfo: { uid: 'u001', level: 5 },
+                    location: { cityId: 3101, lng: 121.1, lat: 31.2 },
+                    product: { category: 'TIRE' },
+                    skuIds: ['sku_123', 'sku_456'],
+                    date: '今天', // Example for preview
+                    text: '预计今天送达' // Example for preview
+                }, null, 2));
+                const simMocks = ref(JSON.stringify({
+                    // Example mock data structure
+                    // 'get_shop_id': 12345,
+                    // 'get_sku_info': { 'sku_123': { name: 'Mock Sku' } }
+                }, null, 2));
+                const running = ref(false);
+                const logs = ref([]);
+                const simResult = ref(null);
+
+                const openSimulator = () => showSimulator.value = true;
+                const log = (type, msg) => {
+                    logs.value.push({ time: new Date().toLocaleTimeString(), type, msg });
+                };
+
+                const resolvePath = (obj, path) => {
+                    try { 
+                        if (path.startsWith("'") && path.endsWith("'")) {
+                            return path.substring(1, path.length - 1);
+                        }
+                        return path.split('.').reduce((o, i) => o[i], obj); 
+                    } catch (e) { 
+                        try { return JSON.parse(path); } catch (e2) { return path; }
+                    }
+                };
+
+                const mockInvoke = async (code, args, returnType, mocks) => {
+                    await new Promise(r => setTimeout(r, 100)); // Simulate Latency
+                    
+                    // Check if mock data is available for this code
+                    if (mocks && mocks[code] !== undefined) {
+                        return mocks[code];
+                    }
+
+                    if (code === 'get_shop_id') return 9999;
+                    if (code === 'get_install_whitelist') return args.skuIds || []; 
+                    if (code === 'get_sku_info') { 
+                        const map = {};
+                        (args.skuIds || []).forEach(id => {
+                            map[id] = { 
+                                id: id, 
+                                name: `商品-${id}`, 
+                                price: 100 + Math.random() * 50,
+                                brandName: id === 'sku_123' ? 'Michelin' : 'Bridgestone',
+                                brandSegment: id === 'sku_123' ? 'luxury' : 'economy',
+                                isRof: true, // Mocking all as ROF for simplicity, or random
+                                isMute: id === 'sku_456' // Mock one as Mute
+                            };
+                        });
+                        return map;
+                    }
+                    if (code === 'get_pid_eta') { 
+                        return (args.skuIds || []).map(id => ({ skuId: id, date: '明天', price: 120 + Math.random() * 30 }));
+                    }
+                    if (code === 'get_user_profile') return { level: 5, vip: true }; 
+                    if (code === 'get_req_header') return 'Mozilla/5.0'; 
+                    if (code === 'util_date_diff') return 24; 
+
+                    // New Mock Logic
+                    if (code === 'get_original_sku_ids') return ['sku_123']; // Assume sku_123 is original
+                    if (code === 'is_rof_vehicle') return true;
+                    if (code === 'get_selection_pids') return ['sku_123', 'sku_456'];
+                    if (code === 'get_tire_slogan') return { 'sku_123': '静音舒适' };
+                    if (code === 'get_sku_selling_point') return { 'sku_456': '耐磨' };
+                    if (code === 'get_sku_ad_words') return { 'sku_123': '大牌直降' };
+                    if (code === 'get_user_car_tire_last_order') return { skuIds: ['sku_456'], orderTime: '2023-01-01' };
+                    
+                    return null;
+                };
+
+                const executeNode = async (node, ctx, mocks) => {
+                    log('info', `执行节点 [${node.type}]: ${node.name}`);
+                    
+                    if (node.type === 'task') {
+                        const factorDef = factors.value.find(f => f.code === node.factorCode);
+                        if (!factorDef) {
+                            log('error', `未知因子: ${node.factorCode}`);
+                            return;
+                        }
+
+                        const args = {};
+                        for (const [key, path] of Object.entries(node.inputs || {})) {
+                            args[key] = resolvePath(ctx, path);
+                        }
+                        
+                        const result = await mockInvoke(node.factorCode, args, factorDef.returnType, mocks);
+                        if (node.outputKey) {
+                            ctx[node.outputKey] = result;
+                            log('success', `&nbsp;&nbsp; -> 写入变量 <code>${node.outputKey}</code>`);
+                        }
+                    } else if (node.type === 'parallel') {
+                        const promises = node.branches.map((branchNodes, idx) => executeFlow(branchNodes, ctx, mocks));
+                        await Promise.all(promises);
+                    } else if (node.type === 'switch') {
+                        for (const caseItem of node.cases) {
+                            let isMatch = false;
+                            try {
+                                const func = new Function('ctx', `return ${caseItem.condition}`);
+                                isMatch = func(ctx);
+                            } catch (e) {
+                                log('error', `条件脚本错误: ${caseItem.condition} - ${e.message}`);
+                            }
+                            if (isMatch) {
+                                log('warn', `&nbsp;&nbsp; -> 命中: <code>${caseItem.condition}</code>`);
+                                await executeFlow(caseItem.nodes, ctx, mocks);
+                                break; 
+                            }
+                        }
+                    } else if (node.type === 'calc') { 
+                        try {
+                            // Support full function body (user must write 'return ...')
+                            const func = new Function('ctx', node.script);
+                            const res = func(ctx); 
+                            ctx.tagResult = res; 
+                            
+                            if (res) {
+                                log('success', `&nbsp;&nbsp; -> 计算结果: condition=${res.condition}, data=...`);
+                            } else {
+                                log('warn', `&nbsp;&nbsp; -> 计算结果为空 (undefined/null)`);
+                            }
+
+                        } catch (e) {
+                            log('error', `计算脚本错误: ${e.message}`);
+                        }
+                    }
+                };
+
+                const executeFlow = async (nodes, ctx, mocks) => {
+                    for (const node of nodes) {
+                        await executeNode(node, ctx, mocks);
+                    }
+                };
+
+                const runSimulation = async () => {
+                    running.value = true;
+                    logs.value = [];
+                    simResult.value = null; 
+                    
+                    try {
+                        const context = JSON.parse(simContext.value);
+                        context.scene = simSceneCode.value; // Add scene code to context
+                        const mocks = JSON.parse(simMocks.value || '{}'); // Parse mock data
+                        log('info', '开始执行场景: ' + simSceneCode.value);
+                        
+                        const scene = scenes.value.find(s => s.code === simSceneCode.value);
+                        if (!scene) throw new Error("场景未找到");
+
+                        const candidates = [];
+
+                        for (const rel of scene.relations) {
+                            const tag = tags.value.find(t => t.code === rel.tagCode);
+                            if (!tag) continue;
+                            
+                            log('info', `>>> 开始计算标签: <strong>${tag.name}</strong> (${tag.code})`);
+                            const tagCtx = JSON.parse(JSON.stringify(context)); 
+                            
+                            await executeFlow(tag.flow, tagCtx, mocks); // Pass mocks
+                            
+                            const finalCondition = resolvePath(tagCtx, tag.conditionVar);
+                            const finalData = resolvePath(tagCtx, tag.dataVar);
+
+                            if (finalCondition) {
+                                log('success', `<<< 标签 ${tag.name} 命中!`);
+                                if (Array.isArray(finalData)) { 
+                                    finalData.forEach(itemData => {
+                                        candidates.push({
+                                            tagCode: tag.code,
+                                            data: itemData,
+                                            displayValue: formatTemplate(rel.displayTemplate, itemData),
+                                            style: getTagStyle(rel),
+                                            weight: rel.weight,
+                                            mutexGroup: rel.mutexGroup
+                                        });
+                                    });
+                                } else { 
+                                    candidates.push({
+                                        tagCode: tag.code,
+                                        data: finalData,
+                                        displayValue: formatTemplate(rel.displayTemplate, finalData),
+                                        style: getTagStyle(rel),
+                                        weight: rel.weight,
+                                        mutexGroup: rel.mutexGroup
+                                    });
+                                }
+                            } else {
+                                log('warn', `<<< 标签 ${tag.name} 未命中`);
+                            }
+                        }
+
+                        log('warn', '--- 开始互斥仲裁 (Mutex Arbitration) ---');
+                        
+                        const groupedBySkuAndMutex = {}; 
+                        candidates.forEach(c => {
+                            const skuId = c.data && c.data.skuId ? c.data.skuId : 'global'; 
+                            if (!groupedBySkuAndMutex[skuId]) groupedBySkuAndMutex[skuId] = {};
+                            
+                            const groupKey = c.mutexGroup || 'no_mutex';
+                            if (!groupedBySkuAndMutex[skuId][groupKey]) groupedBySkuAndMutex[skuId][groupKey] = [];
+                            groupedBySkuAndMutex[skuId][groupKey].push(c);
+                        });
+
+                        const finalRenderedTags = [];
+
+                        for (const skuId in groupedBySkuAndMutex) {
+                            for (const groupKey in groupedBySkuAndMutex[skuId]) {
+                                const groupCandidates = groupedBySkuAndMutex[skuId][groupKey];
+
+                                if (groupKey === 'no_mutex') {
+                                    finalRenderedTags.push(...groupCandidates); 
+                                } else {
+                                    groupCandidates.sort((a, b) => b.weight - a.weight);
+                                    const winner = groupCandidates[0];
+                                    log('info', `SKU: ${skuId} 互斥组 [${groupKey}] 胜出者: ${getTagName(winner.tagCode)} (权重: ${winner.weight})`);
+                                    finalRenderedTags.push(winner);
+                                }
+                            }
+                        }
+                        
+                        finalRenderedTags.sort((a,b) => b.weight - a.weight);
+
+                        simResult.value = finalRenderedTags;
+
+                    } catch (e) {
+                        log('error', '执行异常: ' + e.message);
+                        console.error(e);
+                    } finally {
+                        running.value = false;
+                    }
+                };
+
+                return {
+                    activeTab, factors, tags, scenes, activeTagCode, currentTag, handleTagSelect, addTag, getTagName,
+                    appendRootNode, typeSelectorVisible, addNodeConfirm,
+                    showSimulator, openSimulator, simSceneCode, simContext, runSimulation, running, logs, simResult,
+                    sceneTemp, addTagToScene, openStyleConfig, styleConfigVisible, currentRelation,
+                    getTagStyle, formatTemplate
+                };
+            }
+        });
+
+        // 1. Install Element Plus (CRITICAL)
+        app.use(ElementPlus);
+
+        // 2. Globally Register Recursive Component
+        app.component('flow-node', FlowNode);
+
+        // 3. Register all Element Plus Icons globally for easy usage in templates
+        for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
+            app.component(key, component)
+        }
+        app.mount('#app');
+    </script>
+</body>
+</html>
